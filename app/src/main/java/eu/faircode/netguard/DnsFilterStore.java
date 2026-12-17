@@ -31,6 +31,8 @@ public final class DnsFilterStore {
     public static final int MAX_DOWNLOAD_BYTES = 12 * 1024 * 1024;
     private static final int MAX_IMPORT_BYTES = 12 * 1024 * 1024;
     private static final int MAX_MANUAL_BYTES = 1024 * 1024;
+    // Bump when the parser or cache format changes; the app version is also part of the signature.
+    private static final int CACHE_VERSION = 1;
     // ponytail: one global lock for the small filter store; split it if large-list parsing starts blocking the UI.
     private static final Object LOCK = new Object();
 
@@ -51,6 +53,14 @@ public final class DnsFilterStore {
 
     private static File getSourceDirectory(Context context) {
         return new File(context.getFilesDir(), "dns_filters");
+    }
+
+    private static File getRulesCacheFile(Context context) {
+        return new File(context.getFilesDir(), "dns_filter_rules.cache");
+    }
+
+    private static File getStatsCacheFile(Context context) {
+        return new File(context.getFilesDir(), "dns_filter_stats.properties");
     }
 
     public static List<String> getUrls(Context context) throws IOException {
@@ -288,7 +298,7 @@ public final class DnsFilterStore {
         }
     }
 
-    private static void replaceFile(File temporary, File destination) throws IOException {
+    static void replaceFile(File temporary, File destination) throws IOException {
         // On Android/Linux rename atomically replaces the old file. Only use the
         // delete fallback on filesystems that do not support replacement.
         if (temporary.renameTo(destination))
@@ -342,24 +352,75 @@ public final class DnsFilterStore {
                 signature.append(file.getAbsolutePath()).append(':')
                         .append(file.lastModified()).append(':')
                         .append(file.length()).append(';');
-            return signature.toString();
+            return BuildConfig.VERSION_CODE + ":" + CACHE_VERSION + ";" + signature;
         }
     }
 
     public static DnsFilterParser.Result compile(Context context) throws IOException {
         synchronized (LOCK) {
-            DnsFilterParser.Result combined = new DnsFilterParser.Result();
-            for (File file : getRuleFiles(context)) {
-                BufferedReader reader = new BufferedReader(new InputStreamReader(
-                        new FileInputStream(file), StandardCharsets.UTF_8));
+            String signature = getSignature(context);
+
+            DnsFilterParser.Result cached =
+                    DnsFilterRulesCache.read(getRulesCacheFile(context), signature);
+            if (cached != null) {
+                ensureStatsCache(context, signature, cached);
+                return cached;
+            }
+
+            DnsFilterParser.Result combined = compileFiles(context);
+            if (signature.equals(getSignature(context))) {
                 try {
-                    DnsFilterParser.Result result = DnsFilterParser.compile(reader);
-                    DnsFilterParser.merge(combined, result);
-                } finally {
-                    reader.close();
+                    DnsFilterRulesCache.write(getRulesCacheFile(context), signature, combined);
+                } catch (IOException ignored) {
+                    // The parsed rules are still valid; the cache is only an optimization.
                 }
+                writeStatsCache(context, signature, combined);
             }
             return combined;
+        }
+    }
+
+    public static DnsFilterStatsCache.Summary getSummary(Context context) throws IOException {
+        synchronized (LOCK) {
+            String signature = getSignature(context);
+            DnsFilterStatsCache.Summary cached =
+                    DnsFilterStatsCache.read(getStatsCacheFile(context), signature);
+            if (cached != null)
+                return cached;
+
+            DnsFilterParser.Result result = compile(context);
+            return DnsFilterStatsCache.fromResult(signature, result);
+        }
+    }
+
+    private static DnsFilterParser.Result compileFiles(Context context) throws IOException {
+        DnsFilterParser.Result combined = new DnsFilterParser.Result();
+        for (File file : getRuleFiles(context)) {
+            BufferedReader reader = new BufferedReader(new InputStreamReader(
+                    new FileInputStream(file), StandardCharsets.UTF_8));
+            try {
+                DnsFilterParser.Result result = DnsFilterParser.compile(reader);
+                DnsFilterParser.merge(combined, result);
+            } finally {
+                reader.close();
+            }
+        }
+        return combined;
+    }
+
+    private static void ensureStatsCache(Context context, String signature,
+                                         DnsFilterParser.Result result) {
+        if (DnsFilterStatsCache.read(getStatsCacheFile(context), signature) == null)
+            writeStatsCache(context, signature, result);
+    }
+
+    private static void writeStatsCache(Context context, String signature,
+                                        DnsFilterParser.Result result) {
+        try {
+            DnsFilterStatsCache.write(getStatsCacheFile(context),
+                    DnsFilterStatsCache.fromResult(signature, result));
+        } catch (IOException ignored) {
+            // The parsed rules are still valid; the cache is only an optimization.
         }
     }
 

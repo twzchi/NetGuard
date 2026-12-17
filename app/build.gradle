@@ -12,10 +12,10 @@ android {
     defaultConfig {
         // Community modification, 2026-12-07: separate identity from the official build.
         applicationId = "eu.faircode.netguard.community"
-        versionName = "2.337-community.4"
+        versionName = "2.337-community.5"
         minSdkVersion 23
         targetSdkVersion 36
-        versionCode = 2026080105
+        versionCode = 2026080106
         archivesBaseName = "NetGuard-Community-v2.337"
         buildConfigField "boolean", "COMMUNITY_FEATURES", "true"
 

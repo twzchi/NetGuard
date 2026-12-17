@@ -64,9 +64,22 @@ public final class DnsFilterParser {
     }
 
     public static final class Result {
-        private final Map<String, Boolean> blocked = new HashMap<>();
-        private final Map<String, Boolean> allowed = new HashMap<>();
+        private final Map<String, Boolean> blocked;
+        private final Map<String, Boolean> allowed;
         private final Stats stats = new Stats();
+
+        public Result() {
+            this(0, 0);
+        }
+
+        public Result(int blockedCount, int allowedCount) {
+            blocked = new HashMap<>(capacity(blockedCount));
+            allowed = new HashMap<>(capacity(allowedCount));
+        }
+
+        private static int capacity(int count) {
+            return Math.max(16, (int) (Math.max(0, count) / 0.75f) + 1);
+        }
 
         public Map<String, Boolean> getBlocked() {
             return blocked;

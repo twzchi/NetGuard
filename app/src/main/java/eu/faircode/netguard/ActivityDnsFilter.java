@@ -331,7 +331,7 @@ public class ActivityDnsFilter extends AppCompatActivity {
                             errors.append(url).append(": ").append(ex.getMessage());
                         }
                     ServiceSinkhole.reload("DNS subscriptions updated", context, false);
-                    return DnsFilterStore.compile(context);
+                    return DnsFilterStore.getSummary(context);
                 } catch (Throwable ex) {
                     return ex;
                 }
@@ -346,7 +346,7 @@ public class ActivityDnsFilter extends AppCompatActivity {
                 if (result instanceof Throwable)
                     toast(result.toString());
                 else {
-                    showStats((DnsFilterParser.Result) result);
+                    showStats((DnsFilterStatsCache.Summary) result);
                     if (failed == 0)
                         toast(getString(R.string.dns_update_success, succeeded));
                     else
@@ -372,7 +372,7 @@ public class ActivityDnsFilter extends AppCompatActivity {
             protected Object doInBackground(Void... ignored) {
                 try {
                     loadedUrls = DnsFilterStore.getUrls(ActivityDnsFilter.this);
-                    return DnsFilterStore.compile(ActivityDnsFilter.this);
+                    return DnsFilterStore.getSummary(ActivityDnsFilter.this);
                 } catch (Throwable ex) {
                     return ex;
                 }
@@ -385,7 +385,7 @@ public class ActivityDnsFilter extends AppCompatActivity {
                 if (result instanceof Throwable)
                     tvStats.setText(result.toString());
                 else {
-                    showStats((DnsFilterParser.Result) result);
+                    showStats((DnsFilterStatsCache.Summary) result);
                     setUrls(loadedUrls);
                 }
             }
@@ -419,11 +419,10 @@ public class ActivityDnsFilter extends AppCompatActivity {
         empty.setText(values.size() == 0 ? R.string.dns_no_subscriptions : R.string.dns_subscriptions);
     }
 
-    private void showStats(DnsFilterParser.Result result) {
-        DnsFilterParser.Stats stats = result.getStats();
-        String text = getString(R.string.dns_filter_stats, stats.files, result.getBlocked().size(),
-                result.getAllowed().size(), stats.ignoredRules);
-        if (stats.truncated)
+    private void showStats(DnsFilterStatsCache.Summary summary) {
+        String text = getString(R.string.dns_filter_stats, summary.files, summary.blocked,
+                summary.allowed, summary.ignoredRules);
+        if (summary.truncated)
             text += "\n" + getString(R.string.dns_filter_truncated);
         tvStats.setText(text);
     }

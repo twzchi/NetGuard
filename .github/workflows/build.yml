@@ -56,6 +56,6 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: NetGuard-Community-v2.337-community.4
+          name: NetGuard-Community-v2.337-community.5
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
