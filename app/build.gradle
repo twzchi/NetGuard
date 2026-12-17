@@ -1,40 +1,120 @@
 apply plugin: 'com.android.application'
 
+def keystorePropertiesFile = rootProject.file("keystore.properties")
+def hasReleaseSigning = keystorePropertiesFile.exists()
+def keystoreProperties = new Properties()
+if (hasReleaseSigning)
+    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+
 android {
-    compileSdkVersion 23
-    buildToolsVersion "23.0.1"
+    compileSdkVersion = 36
 
     defaultConfig {
-        applicationId "eu.faircode.netguard"
-        minSdkVersion 21
-        targetSdkVersion 23
-        versionCode 3
-        versionName "0.3"
-    }
-    buildTypes {
-        release {
-            minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
-            applicationVariants.all { variant ->
-                setOutputFile(variant, defaultConfig)
+        // Community modification, 2026-12-07: separate identity from the official build.
+        applicationId = "eu.faircode.netguard.community"
+        versionName = "2.337-community.4"
+        minSdkVersion 23
+        targetSdkVersion 36
+        versionCode = 2026080105
+        archivesBaseName = "NetGuard-Community-v2.337"
+        buildConfigField "boolean", "COMMUNITY_FEATURES", "true"
+
+        externalNativeBuild {
+            cmake {
+                cppFlags ""
+                arguments "-DANDROID_PLATFORM=android-22"
+                // https://developer.android.com/ndk/guides/cmake.html
+            }
+        }
+
+        ndkVersion "25.2.9519653"
+        ndk {
+            // https://developer.android.com/ndk/guides/abis.html#sa
+            abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64'
+        }
+
+        packagingOptions {
+            jniLibs {
+                useLegacyPackaging true
             }
         }
     }
-}
+    signingConfigs {
+        if (hasReleaseSigning) {
+            release {
+                storeFile file(keystoreProperties['storeFile'])
+                storePassword keystoreProperties['storePassword']
+                keyAlias keystoreProperties['keyAlias']
+                keyPassword keystoreProperties['keyPassword']
+            }
+        }
+    }
 
-def setOutputFile(variant, defaultConfig) {
-    variant.outputs.each { output ->
-        def fileName = "NetGuard-v" + defaultConfig.versionName + ".apk"
-        if (output.zipAlign)
-            output.outputFile = new File(output.outputFile.parent, fileName)
-        else
-            output.packageApplication.outputFile = new File(output.packageApplication.outputFile.parent, fileName)
+
+    externalNativeBuild {
+        cmake {
+            path "CMakeLists.txt"
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled = true
+            proguardFiles.add(file('proguard-rules.pro'))
+            if (hasReleaseSigning)
+                signingConfig signingConfigs.release
+            buildConfigField "boolean", "PLAY_STORE_RELEASE", "false"
+            buildConfigField "String", "HOSTS_FILE_URI", "\"https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts\""
+            buildConfigField "String", "GITHUB_LATEST_API", "\"https://api.github.com/repos/M66B/NetGuard/releases/latest\""
+        }
+        play {
+            minifyEnabled = true
+            if (hasReleaseSigning)
+                signingConfig signingConfigs.release
+            proguardFiles.add(file('proguard-rules.pro'))
+            buildConfigField "boolean", "PLAY_STORE_RELEASE", "true"
+            buildConfigField "String", "HOSTS_FILE_URI", "\"\""
+            buildConfigField "String", "GITHUB_LATEST_API", "\"\""
+        }
+        debug {
+            minifyEnabled = true
+            proguardFiles.add(file('proguard-rules.pro'))
+            buildConfigField "boolean", "PLAY_STORE_RELEASE", "false"
+            buildConfigField "String", "HOSTS_FILE_URI", "\"https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts\""
+            buildConfigField "String", "GITHUB_LATEST_API", "\"https://api.github.com/repos/M66B/NetGuard/releases/latest\""
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    lint {
+        disable 'MissingTranslation'
+    }
+    namespace 'eu.faircode.netguard'
+    buildFeatures {
+        aidl true
     }
 }
 
 dependencies {
-    compile fileTree(dir: 'libs', include: ['*.jar'])
-    testCompile 'junit:junit:4.12'
-    compile 'com.android.support:appcompat-v7:23.1.0'
-    compile 'com.android.support:recyclerview-v7:23.1.0'
+    implementation fileTree(dir: 'libs', include: ['*.jar'])
+
+    // https://developer.android.com/jetpack/androidx/releases/
+    implementation 'androidx.appcompat:appcompat:1.7.1'
+    implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.1.0'
+    implementation 'androidx.recyclerview:recyclerview:1.3.1'
+    implementation 'androidx.preference:preference:1.2.1'
+    implementation 'androidx.localbroadcastmanager:localbroadcastmanager:1.1.0'
+    annotationProcessor 'androidx.annotation:annotation:1.7.0'
+
+    // https://bumptech.github.io/glide/
+    implementation('com.github.bumptech.glide:glide:4.14.2') {
+        exclude group: "com.android.support"
+    }
+    annotationProcessor 'com.github.bumptech.glide:compiler:4.14.2'
+
+    testImplementation 'junit:junit:4.13.2'
 }
